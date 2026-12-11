@@ -5,13 +5,12 @@ import {
 import { enableAutoPreviews } from "@prismicio/next"
 import prismicConfig from "../prismic.config.json"
 
-type PrismicConfig = typeof prismicConfig &
-	Pick<ClientConfig, "documentAPIEndpoint">
-
 /**
  * The project's Prismic repository name.
  */
 export const repositoryName = prismicConfig.repositoryName
+
+const { host }: typeof prismicConfig & { host?: string } = prismicConfig
 
 /**
  * Creates a Prismic client for the project's repository. The client is used to
@@ -20,15 +19,10 @@ export const repositoryName = prismicConfig.repositoryName
  * @param config - Configuration for the Prismic client.
  */
 export const createClient = (config: ClientConfig = {}) => {
-	const typedPrismicConfig = prismicConfig as PrismicConfig
-
-	const staticConfig: ClientConfig = { routes: typedPrismicConfig.routes }
-	if (typedPrismicConfig.documentAPIEndpoint) {
-		staticConfig.documentAPIEndpoint = typedPrismicConfig.documentAPIEndpoint
-	}
-
 	const client = baseCreateClient(repositoryName, {
-		...staticConfig,
+		documentAPIEndpoint:
+			host ? `https://${repositoryName}.cdn.${host}/api/v2/` : undefined,
+		routes: prismicConfig.routes,
 		fetchOptions:
 			process.env.NODE_ENV === "production" ?
 				{ next: { tags: ["prismic"] }, cache: "force-cache" }
