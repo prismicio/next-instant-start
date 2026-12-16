@@ -27,6 +27,71 @@ diff --git a/src/app/slice-simulator/page.tsx b/src/app/(starter)/slice-simulato
 similarity index 100%
 rename from src/app/slice-simulator/page.tsx
 rename to src/app/(starter)/slice-simulator/page.tsx
+diff --git a/src/app/[tenant]/HostPreview.tsx b/src/app/[tenant]/HostPreview.tsx
+new file mode 100644
+index 0000000..8e8fd4b
+--- /dev/null
++++ b/src/app/[tenant]/HostPreview.tsx
+@@ -0,0 +1,59 @@
++"use client"
++
++import { useRouter } from "next/navigation"
++import Script from "next/script"
++import { useEffect } from "react"
++
++type HostPreviewProps = {
++	repo: string
++	host: string
++	updatePreviewURL: string
++	isDraftMode: boolean
++}
++
++// <PrismicPreview> loads the toolbar with a bare repository name, which the toolbar
++// resolves to `<repo>.prismic.io`. Repositories on another host (e.g. eu.prismic.io)
++// need the full host in `repo`, and getToolbarSrc() rejects it, so we load the toolbar
++// ourselves and handle its events the way @prismicio/next's PrismicPreviewClient does.
++// ponytail: remove once @prismicio/next accepts a host.
++export function HostPreview(props: HostPreviewProps) {
++	const { repo, host, updatePreviewURL, isDraftMode } = props
++	const { refresh } = useRouter()
++
++	useEffect(() => {
++		const controller = new AbortController()
++		const { signal } = controller
++
++		function start() {
++			fetch(updatePreviewURL, { redirect: "manual", signal })
++				.then(() => refresh())
++				.catch(() => {})
++		}
++
++		function onUpdate(event: Event) {
++			event.preventDefault()
++			if (isDraftMode) refresh()
++			else start()
++		}
++
++		function onEnd(event: Event) {
++			event.preventDefault()
++			fetch("/api/exit-preview", { signal })
++				.then(() => refresh())
++				.catch(() => {})
++		}
++
++		window.addEventListener("prismicPreviewStart", onUpdate, { signal })
++		window.addEventListener("prismicPreviewUpdate", onUpdate, { signal })
++		window.addEventListener("prismicPreviewEnd", onEnd, { signal })
++
++		return () => controller.abort()
++	}, [updatePreviewURL, isDraftMode, refresh])
++
++	return (
++		<Script
++			src={`https://static.cdn.prismic.io/prismic.js?repo=${encodeURIComponent(`${repo}.${host}`)}&v=5`}
++			strategy="lazyOnload"
++		/>
++	)
++}
 diff --git a/src/app/[tenant]/api/preview/route.ts b/src/app/[tenant]/api/preview/route.ts
 new file mode 100644
 index 0000000..4fe8e68
@@ -49,23 +114,35 @@ index 0000000..4fe8e68
 +}
 diff --git a/src/app/[tenant]/layout.tsx b/src/app/[tenant]/layout.tsx
 new file mode 100644
-index 0000000..0e9c80c
+index 0000000..5ace297
 --- /dev/null
 +++ b/src/app/[tenant]/layout.tsx
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,28 @@
 +import { PrismicPreview } from "@prismicio/next"
++import { draftMode } from "next/headers"
++
++import { parseTenant } from "@/prismicio.tenant"
++
++import { HostPreview } from "./HostPreview"
 +
 +export default async function TenantLayout(props: LayoutProps<"/[tenant]">) {
 +	const { tenant } = await props.params
-+	const [repo] = tenant.split("~")
++	const { repo, host } = parseTenant(tenant)
++	const updatePreviewURL = `/${tenant}/api/preview`
 +
 +	return (
 +		<>
 +			{props.children}
-+			<PrismicPreview
-+				repositoryName={repo}
-+				updatePreviewURL={`/${tenant}/api/preview`}
-+			/>
++			{host === "prismic.io" ? (
++				<PrismicPreview repositoryName={repo} updatePreviewURL={updatePreviewURL} />
++			) : (
++				<HostPreview
++					repo={repo}
++					host={host}
++					updatePreviewURL={updatePreviewURL}
++					isDraftMode={(await draftMode()).isEnabled}
++				/>
++			)}
 +		</>
 +	)
 +}
@@ -129,10 +206,10 @@ index 4e6b6bb..5f005ee 100644
  	)
 diff --git a/src/prismicio.tenant.ts b/src/prismicio.tenant.ts
 new file mode 100644
-index 0000000..64384ad
+index 0000000..678b7a8
 --- /dev/null
 +++ b/src/prismicio.tenant.ts
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,51 @@
 +import {
 +	createClient as baseCreateClient,
 +	type ClientConfig,
@@ -155,10 +232,16 @@ index 0000000..64384ad
 +	"platform-wroom.com",
 +]
 +
-+export const createClient = (tenant: string, config: ClientConfig = {}) => {
++export function parseTenant(tenant: string): { repo: string; host: string } {
 +	const [repo, ...rest] = tenant.split("~")
 +	const host = rest.join(".") || DEFAULT_HOST
 +	if (!repo || !ALLOWED_HOSTS.includes(host)) notFound()
++
++	return { repo, host }
++}
++
++export const createClient = (tenant: string, config: ClientConfig = {}) => {
++	const { repo, host } = parseTenant(tenant)
 +
 +	const client = baseCreateClient(repo, {
 +		documentAPIEndpoint: `https://${repo}.cdn.${host}/api/v2`,
