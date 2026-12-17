@@ -12,8 +12,8 @@
 		"format": "prettier --write ."
 	},
 	"dependencies": {
-		"@prismicio/client": "^7.21.8",
-		"@prismicio/next": "^2.3.0",
+		"@prismicio/client": "^7.24.0",
+		"@prismicio/next": "^3.1.0",
 		"@prismicio/react": "3.4.0",
 		"clsx": "2.1.1",
 		"next": "16.4.6",

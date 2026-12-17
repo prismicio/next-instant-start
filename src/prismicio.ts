@@ -10,7 +10,11 @@ import prismicConfig from "../prismic.config.json"
  */
 export const repositoryName = prismicConfig.repositoryName
 
-const { host }: typeof prismicConfig & { host?: string } = prismicConfig
+/**
+ * The Prismic host the repository lives on, such as `"eu.prismic.io"`. Uses
+ * `prismic.io` when not set.
+ */
+export const { host }: typeof prismicConfig & { host?: string } = prismicConfig
 
 /**
  * Creates a Prismic client for the project's repository. The client is used to
@@ -20,8 +24,7 @@ const { host }: typeof prismicConfig & { host?: string } = prismicConfig
  */
 export const createClient = (config: ClientConfig = {}) => {
 	const client = baseCreateClient(repositoryName, {
-		documentAPIEndpoint:
-			host ? `https://${repositoryName}.cdn.${host}/api/v2/` : undefined,
+		host,
 		routes: prismicConfig.routes,
 		fetchOptions:
 			process.env.NODE_ENV === "production" ?

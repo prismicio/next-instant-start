@@ -1,10 +1,10 @@
 diff --git a/src/app/(starter)/layout.tsx b/src/app/(starter)/layout.tsx
 new file mode 100644
-index 0000000..9cd56a7
+index 0000000..3afaa2c
 --- /dev/null
 +++ b/src/app/(starter)/layout.tsx
 @@ -0,0 +1,15 @@
-+import { repositoryName } from "@/prismicio"
++import { host, repositoryName } from "@/prismicio"
 +import { PrismicPreview } from "@prismicio/next"
 +
 +export default function StarterLayout({
@@ -15,7 +15,7 @@ index 0000000..9cd56a7
 +	return (
 +		<>
 +			{children}
-+			<PrismicPreview repositoryName={repositoryName} />
++			<PrismicPreview repositoryName={repositoryName} host={host} />
 +		</>
 +	)
 +}
@@ -49,21 +49,24 @@ index 0000000..4fe8e68
 +}
 diff --git a/src/app/[tenant]/layout.tsx b/src/app/[tenant]/layout.tsx
 new file mode 100644
-index 0000000..0e9c80c
+index 0000000..fda97af
 --- /dev/null
 +++ b/src/app/[tenant]/layout.tsx
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,19 @@
 +import { PrismicPreview } from "@prismicio/next"
++
++import { parseTenant } from "@/prismicio.tenant"
 +
 +export default async function TenantLayout(props: LayoutProps<"/[tenant]">) {
 +	const { tenant } = await props.params
-+	const [repo] = tenant.split("~")
++	const { repo, host } = parseTenant(tenant)
 +
 +	return (
 +		<>
 +			{props.children}
 +			<PrismicPreview
 +				repositoryName={repo}
++				host={host}
 +				updatePreviewURL={`/${tenant}/api/preview`}
 +			/>
 +		</>
@@ -109,12 +112,12 @@ index 0000000..edc85b4
 +	}
 +}
 diff --git a/src/app/layout.tsx b/src/app/layout.tsx
-index 4e6b6bb..5f005ee 100644
+index f47502d..5f005ee 100644
 --- a/src/app/layout.tsx
 +++ b/src/app/layout.tsx
 @@ -1,6 +1,4 @@
  import "@/app/globals.css"
--import { repositoryName } from "@/prismicio"
+-import { host, repositoryName } from "@/prismicio"
 -import { PrismicPreview } from "@prismicio/next"
  import { Inter } from "next/font/google"
  
@@ -123,16 +126,16 @@ index 4e6b6bb..5f005ee 100644
  		<html lang="en" className={inter.variable}>
  			<body className="font-sans bg-white text-[#0d0d0d] antialiased selection:bg-black selection:text-white">
  				<main className="min-h-screen">{children}</main>
--				<PrismicPreview repositoryName={repositoryName} />
+-				<PrismicPreview repositoryName={repositoryName} host={host} />
  			</body>
  		</html>
  	)
 diff --git a/src/prismicio.tenant.ts b/src/prismicio.tenant.ts
 new file mode 100644
-index 0000000..64384ad
+index 0000000..3e68fb1
 --- /dev/null
 +++ b/src/prismicio.tenant.ts
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,51 @@
 +import {
 +	createClient as baseCreateClient,
 +	type ClientConfig,
@@ -155,13 +158,19 @@ index 0000000..64384ad
 +	"platform-wroom.com",
 +]
 +
-+export const createClient = (tenant: string, config: ClientConfig = {}) => {
++export const parseTenant = (tenant: string) => {
 +	const [repo, ...rest] = tenant.split("~")
 +	const host = rest.join(".") || DEFAULT_HOST
 +	if (!repo || !ALLOWED_HOSTS.includes(host)) notFound()
 +
++	return { repo, host }
++}
++
++export const createClient = (tenant: string, config: ClientConfig = {}) => {
++	const { repo, host } = parseTenant(tenant)
++
 +	const client = baseCreateClient(repo, {
-+		documentAPIEndpoint: `https://${repo}.cdn.${host}/api/v2`,
++		host,
 +		routes: prismicConfig.routes.map((route) => ({
 +			...route,
 +			path: route.path === "/" ? `/${tenant}` : `/${tenant}${route.path}`,
